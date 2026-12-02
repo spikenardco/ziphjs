@@ -4,7 +4,8 @@ Lightweight JavaScript and TypeScript client for sending WhatsApp and
 SMS messages with [Ziph](https://ziph.dev). No runtime dependencies.
 
 The client covers sending messages; it does not list messages or look up message
-details. Incoming webhook types support handling replies to your messages.
+details. Incoming webhook verification and types support handling replies to your
+messages.
 
 ## Installation
 
@@ -137,25 +138,58 @@ Interactive rendering is experimental and depends on the recipient's WhatsApp
 client. Acceptance does not guarantee rendering. Flat menus still require
 exact-carrier verification on current Android/iOS clients.
 
-## Typing incoming webhook payloads
+## Incoming webhooks
 
-`MessageReceivedEvent` is exported for incoming WhatsApp text and interactive
-replies. In a JavaScript Hono handler, annotate the parsed body with JSDoc:
+Call `verifyWebhook(body, headers, signingSecret)` before parsing or processing
+the body. It returns `true` for a valid signature and fresh timestamp, otherwise
+`false`. Use the endpoint's signing secret, **not your API key**.
+
+Pass the exact raw body as a `Uint8Array` or Node `Buffer`, not parsed JSON or a
+re-serialized object. Headers can be Fetch `Headers` (including Hono's
+`c.req.raw.headers`) or Node request headers (`req.headers`).
+
+The verifier requires one `X-Ziph-Timestamp` in Unix seconds within five minutes
+of the current time, and one `X-Ziph-Signature` containing `sha256=` followed by
+64 lowercase hexadecimal digits. It checks HMAC-SHA256 over
+`timestamp + "." + rawBody` using a timing-safe comparison. Keep the receiver's
+clock synchronized. Missing, duplicate, malformed, stale, or excessively future
+delivery headers return `false`, as do invalid bodies or blank signing secrets.
+
+`MessageReceivedEvent`, `ReceivedMessage`, and `Selection` are exported for
+incoming WhatsApp text and interactive replies. For example, in JavaScript with
+Hono:
 
 ```js
-/** @type {import("ziphjs").MessageReceivedEvent} */
-const data = await c.req.json();
+import { Hono } from "hono";
+import { verifyWebhook } from "ziphjs";
 
-const reply = data.message.selection?.id;
-const phone = data.message.sender_phone;
+const app = new Hono();
+const signingSecret = process.env.ZIPH_WEBHOOK_SECRET;
+
+app.post("/webhook", async (c) => {
+	const body = new Uint8Array(await c.req.arrayBuffer());
+	if (!verifyWebhook(body, c.req.raw.headers, signingSecret)) {
+		return c.text("Invalid webhook", 400);
+	}
+
+	/** @type {import("ziphjs").MessageReceivedEvent} */
+	const data = JSON.parse(new TextDecoder().decode(body));
+	const reply = data.message.selection?.id;
+	const phone = data.message.sender_phone;
+
+	// Validate the payload, deduplicate data.id, and durably hand off work
+	// before acknowledging. Use reply and phone in your application logic.
+	return c.body(null, 204);
+});
 ```
 
-In TypeScript, import the type and supply it to Hono's JSON reader:
+In TypeScript, use the same verification flow and annotate the parsed payload:
 
 ```ts
 import type { MessageReceivedEvent } from "ziphjs";
 
-const data = await c.req.json<MessageReceivedEvent>();
+// Only after verifyWebhook(body, headers, signingSecret) returns true:
+const data: MessageReceivedEvent = JSON.parse(new TextDecoder().decode(body));
 ```
 
 Supported reply action and menu selections use `message.selection` with `source`
@@ -170,9 +204,11 @@ Check that `sender_phone` exists before using it as a send recipient. The
 `sender` address and `sender_lid` may be opaque WhatsApp identifiers, not phone
 numbers; `sender_name` is an unverified display name.
 
-These annotations provide static typing, not runtime validation. Verify webhook
-signatures against the raw body before parsing, validate the payload, and
-deduplicate event IDs before performing business actions.
+These annotations provide static typing, not runtime validation. Verification
+authenticates the raw bytes and delivery timestamp; it does not parse JSON,
+validate payloads, or deduplicate events. Valid deliveries can be replayed within
+the five-minute window, so deduplicate event IDs before performing business
+actions.
 
 ## Errors
 

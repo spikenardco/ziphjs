@@ -10,6 +10,66 @@
 	ZiphOptions,
 } from "../types/models.js" */
 
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+/**
+ * Authenticates raw webhook bytes with the endpoint signing secret, not the API
+ * key. Returns false for invalid inputs, headers, signatures, or timestamps
+ * outside five minutes of the current time. Does not parse or validate payloads
+ * or deduplicate events. Verify before decoding; keep your clock synchronized.
+ * @param {Uint8Array} body
+ * @param {Headers | Record<string, string | string[] | undefined>} headers
+ * @param {string} signingSecret
+ * @returns {boolean}
+ */
+export function verifyWebhook(body, headers, signingSecret) {
+	if (
+		!(body instanceof Uint8Array) ||
+		typeof signingSecret !== "string" ||
+		!signingSecret.trim() ||
+		!headers ||
+		typeof headers !== "object"
+	) {
+		return false;
+	}
+
+	const entries =
+		headers instanceof Headers
+			? [...headers.entries()]
+			: Object.entries(headers);
+	const values = ["x-ziph-timestamp", "x-ziph-signature"].map((name) => {
+		const matches = entries.filter(([key]) => key.toLowerCase() === name);
+		if (matches.length !== 1) return undefined;
+		const value = matches[0]?.[1];
+		return Array.isArray(value) && value.length === 1 ? value[0] : value;
+	});
+	const [timestamp, signature] = values;
+	if (
+		typeof timestamp !== "string" ||
+		!timestamp ||
+		/[^0-9]/u.test(timestamp) ||
+		typeof signature !== "string" ||
+		signature.length !== 71 ||
+		!/^sha256=[0-9a-f]{64}$/u.test(signature)
+	) {
+		return false;
+	}
+
+	const seconds = Number(timestamp);
+	if (
+		!Number.isSafeInteger(seconds) ||
+		Math.abs(Date.now() - seconds * 1000) > 300_000
+	) {
+		return false;
+	}
+
+	const expected = createHmac("sha256", signingSecret)
+		.update(`${timestamp}.`)
+		.update(body)
+		.digest();
+	return timingSafeEqual(Buffer.from(signature.slice(7), "hex"), expected);
+}
+
 /** An unsuccessful HTTP response from Ziph. Network errors are not wrapped. */
 export class ZiphError extends Error {
 	/**

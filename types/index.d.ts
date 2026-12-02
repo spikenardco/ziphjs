@@ -13,6 +13,18 @@ import type {
 
 export type * from "./models.js";
 
+/**
+ * Authenticates raw webhook bytes with the endpoint signing secret, not the API
+ * key. Returns false for invalid inputs, headers, signatures, or timestamps
+ * outside five minutes of the current time. Does not parse or validate payloads
+ * or deduplicate events. Verify before decoding; keep your clock synchronized.
+ */
+export declare function verifyWebhook(
+	body: Uint8Array,
+	headers: Headers | Record<string, string | string[] | undefined>,
+	signingSecret: string,
+): boolean;
+
 /** An unsuccessful HTTP response from Ziph. Network errors are not wrapped. */
 export declare class ZiphError extends Error {
 	status: number;
