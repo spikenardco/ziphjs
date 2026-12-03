@@ -68,12 +68,11 @@ export type MessageActions =
 	| [MessageAction, MessageAction]
 	| [MessageAction, MessageAction, MessageAction];
 
-/** WhatsApp image: JPEG or PNG, up to 5 MiB, publicly accessible without redirects. */
-export interface MessageImage {
-	url: string;
+/** WhatsApp JPEG or PNG, up to 5 MiB decoded. A non-empty URL takes precedence over Base64. */
+export type MessageImage = {
 	/** Up to 4096 bytes. Use this instead of text when sending an image. */
 	caption?: string;
-}
+} & ({ url: string; base64?: string } | { url?: string; base64: string });
 
 /** Menu values must be nonblank and contain no control characters. */
 export interface MenuOption {

@@ -49,6 +49,33 @@ the API. Use a new key for each new logical message. If you're unsure whether a
 request succeeded, retry with the same key and unchanged request. The client does
 not retry automatically.
 
+## Images
+
+Send a WhatsApp JPEG or PNG using `image.url` or `image.base64`. URLs must be
+publicly accessible without redirects. For local or generated images:
+
+```js
+await client.sendImage({
+	to: "+23276123456",
+	image: { base64: imageBuffer.toString("base64"), caption: "Your receipt" },
+	idempotencyKey: "order-123-receipt",
+});
+```
+
+Base64 must use standard encoding with padding and no whitespace, either raw or
+prefixed with `data:image/png;base64,` or `data:image/jpeg;base64,`. The prefix
+must match the image type. At least one source is required; a non-empty `url`
+takes precedence over `base64` when both are supplied.
+
+Images are limited to 5 MiB decoded, and the entire JSON request to 8 MiB. Use
+`image.caption` rather than top-level `text`. Local file paths are not supported;
+encode file bytes yourself. The SDK forwards image fields without conversion or
+content validation.
+
+Image retries compare the selected source and request values: the URL for URL
+images, or decoded bytes for Base64 images. Raw and data URL forms of identical
+bytes are equivalent. Always reuse the same idempotency key for retries.
+
 ## Actions and menus
 
 Add one to three `actions` to WhatsApp text or image messages. Omitted action
@@ -218,6 +245,9 @@ decisions; `message` is a safe explanation for display, not a value to parse.
 Malformed or non-JSON error responses throw a plain `Error` identifying an invalid
 API response. Network errors pass through unchanged. Invalid client options or
 idempotency keys throw `TypeError`.
+
+Concurrency-limit HTTP 429 responses and panic-recovery responses may lack the
+JSON error envelope, so they also throw a plain `Error`, not `ZiphError`.
 
 `ZiphError.details`, `ApiError.details`, and the exported `FieldError` type have
 been removed. When constructing `ZiphError` directly, supply the required API
