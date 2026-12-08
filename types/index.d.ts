@@ -4,6 +4,8 @@ import type {
 	ErrorCode,
 	MessageEnvelope,
 	Meta,
+	SendAudioInput,
+	SendDocumentInput,
 	SendImageInput,
 	SendMenuInput,
 	SendMessageInput,
@@ -41,6 +43,10 @@ export declare class ZiphClient {
 	sendText(input: SendTextInput): Promise<MessageEnvelope>;
 	/** Sends a WhatsApp image. Use image.caption for accompanying text. */
 	sendImage(input: SendImageInput): Promise<MessageEnvelope>;
+	/** Sends a WhatsApp PDF document. document.url must be a direct public HTTP(S) URL. */
+	sendDocument(input: SendDocumentInput): Promise<MessageEnvelope>;
+	/** Sends WhatsApp audio. Voice notes require Ogg/Opus; audio is not converted. */
+	sendAudio(input: SendAudioInput): Promise<MessageEnvelope>;
 	/** Sends a WhatsApp menu. Both text and menu are required. */
 	sendMenu(input: SendMenuInput): Promise<MessageEnvelope>;
 	/**

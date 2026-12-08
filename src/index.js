@@ -3,6 +3,8 @@
 	ErrorCode,
 	MessageEnvelope,
 	Meta,
+	SendAudioInput,
+	SendDocumentInput,
 	SendImageInput,
 	SendMenuInput,
 	SendMessageInput,
@@ -122,6 +124,24 @@ export class ZiphClient {
 	 * @returns {Promise<MessageEnvelope>}
 	 */
 	sendImage(input) {
+		return this.sendMessage({ ...input, channel_type: "whatsapp" });
+	}
+
+	/**
+	 * Sends a WhatsApp PDF document. document.url must be a direct public HTTP(S) URL.
+	 * @param {SendDocumentInput} input
+	 * @returns {Promise<MessageEnvelope>}
+	 */
+	sendDocument(input) {
+		return this.sendMessage({ ...input, channel_type: "whatsapp" });
+	}
+
+	/**
+	 * Sends WhatsApp audio. Voice notes require Ogg/Opus; audio is not converted.
+	 * @param {SendAudioInput} input
+	 * @returns {Promise<MessageEnvelope>}
+	 */
+	sendAudio(input) {
 		return this.sendMessage({ ...input, channel_type: "whatsapp" });
 	}
 

@@ -74,6 +74,24 @@ export type MessageImage = {
 	caption?: string;
 } & ({ url: string; base64?: string } | { url?: string; base64: string });
 
+/** One PDF up to 10 MiB from a direct public HTTP(S) URL. Base64 is not accepted. */
+export interface MessageDocument {
+	/** Public source URL without credentials; redirects are not followed. */
+	url: string;
+	/** Optional display filename. Defaults to document.pdf when omitted. */
+	filename?: string;
+	/** Optional caption, up to 4096 UTF-8 bytes. */
+	caption?: string;
+}
+
+/** One MP3 or Ogg/Opus file up to 10 MiB from a direct public HTTP(S) URL. */
+export interface MessageAudio {
+	/** Public source URL without credentials; redirects are not followed. */
+	url: string;
+	/** Send as a voice note. Voice notes require Ogg/Opus; audio is not converted. */
+	voice_note?: boolean;
+}
+
 /** Menu values must be nonblank and contain no control characters. */
 export interface MenuOption {
 	/** Caller-supplied, case-sensitive, unique across the menu, 1–128 UTF-8 bytes. */
@@ -118,6 +136,8 @@ export interface SmsMessage {
 	text: string;
 	actions?: never;
 	image?: never;
+	document?: never;
+	audio?: never;
 	menu?: never;
 }
 
@@ -131,6 +151,8 @@ export interface WhatsAppTextMessage {
 	text: string;
 	actions?: MessageActions;
 	image?: never;
+	document?: never;
+	audio?: never;
 	menu?: never;
 }
 
@@ -144,6 +166,36 @@ export interface WhatsAppImageMessage {
 	text?: "";
 	actions?: MessageActions;
 	image: MessageImage;
+	document?: never;
+	audio?: never;
+	menu?: never;
+}
+
+export interface WhatsAppDocumentMessage {
+	channel_type: "whatsapp";
+	/** Recipient in international format, e.g. +23276123456. */
+	to: string;
+	/** Uses the default channel when omitted or null. */
+	channel_id?: string | null;
+	text?: never;
+	actions?: never;
+	image?: never;
+	document: MessageDocument;
+	audio?: never;
+	menu?: never;
+}
+
+export interface WhatsAppAudioMessage {
+	channel_type: "whatsapp";
+	/** Recipient in international format, e.g. +23276123456. */
+	to: string;
+	/** Uses the default channel when omitted or null. */
+	channel_id?: string | null;
+	text?: never;
+	actions?: never;
+	image?: never;
+	document?: never;
+	audio: MessageAudio;
 	menu?: never;
 }
 
@@ -157,6 +209,8 @@ export interface WhatsAppMenuMessage {
 	text: string;
 	actions?: never;
 	image?: never;
+	document?: never;
+	audio?: never;
 	menu: MessageMenu;
 }
 
@@ -164,6 +218,8 @@ export type SendMessageRequest =
 	| SmsMessage
 	| WhatsAppTextMessage
 	| WhatsAppImageMessage
+	| WhatsAppDocumentMessage
+	| WhatsAppAudioMessage
 	| WhatsAppMenuMessage;
 
 export type ZiphOptions = {
@@ -184,6 +240,17 @@ export type SendImageInput = Omit<WhatsAppImageMessage, "channel_type"> & {
 	idempotencyKey: string;
 };
 
+export type SendDocumentInput = Omit<
+	WhatsAppDocumentMessage,
+	"channel_type"
+> & {
+	idempotencyKey: string;
+};
+
+export type SendAudioInput = Omit<WhatsAppAudioMessage, "channel_type"> & {
+	idempotencyKey: string;
+};
+
 export type SendMenuInput = Omit<WhatsAppMenuMessage, "channel_type"> & {
 	idempotencyKey: string;
 };
@@ -197,6 +264,53 @@ export interface Selection {
 	quoted_provider_message_id?: string;
 }
 
+export type IncomingMediaType = "image" | "audio" | "video" | "document";
+
+export type IncomingMediaError =
+	| "size_limit"
+	| "storage_full"
+	| "download_failed"
+	| "queue_full";
+
+/**
+ * Temporary inbound attachment. Successful files have id and expires_at;
+ * failures have error and no downloadable ID or expiry.
+ */
+export type IncomingMedia =
+	| {
+			/** Use GET /v1/media/{id} with your workspace API key before expires_at. */
+			id: string;
+			type: IncomingMediaType;
+			/** Provider-declared MIME type. Omitted when unknown. */
+			mime_type?: string;
+			/** Saved bytes on success. */
+			size: number;
+			/** Original sender filename when available. */
+			filename?: string;
+			/** Image, video, or document caption when supplied. */
+			caption?: string;
+			/** Present for audio marked as a voice note. */
+			voice_note?: true;
+			expires_at: string;
+			error?: never;
+	  }
+	| {
+			id?: never;
+			type: IncomingMediaType;
+			/** Provider-declared MIME type. Omitted when unknown. */
+			mime_type?: string;
+			/** Provider-declared bytes; the file could not be saved. */
+			size: number;
+			/** Original sender filename when available. */
+			filename?: string;
+			/** Image, video, or document caption when supplied. */
+			caption?: string;
+			/** Present for audio marked as a voice note. */
+			voice_note?: true;
+			expires_at?: never;
+			error: IncomingMediaError;
+	  };
+
 export interface ReceivedMessage {
 	provider_message_id: string;
 	/** Original provider address. An @lid address is not a phone number. */
@@ -208,9 +322,11 @@ export interface ReceivedMessage {
 	/** Opaque @lid address without a device suffix. Omitted when unavailable. */
 	sender_lid?: string;
 	conversation: string;
-	/** Incoming text, or the selected action/menu label. */
+	/** Incoming text, or the selected action/menu label. Empty for media. */
 	text: string;
 	selection?: Selection;
+	/** Temporary inbound attachment, including download failures. */
+	media?: IncomingMedia;
 }
 
 export interface MessageReceivedEvent {

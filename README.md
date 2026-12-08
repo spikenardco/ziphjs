@@ -4,8 +4,8 @@ Lightweight JavaScript and TypeScript client for sending WhatsApp and
 SMS messages with [Ziph](https://ziph.dev). No runtime dependencies.
 
 The client covers sending messages; it does not list messages or look up message
-details. Incoming webhook verification and types support handling replies to your
-messages.
+details. Incoming webhook verification and types support handling replies and
+attachments.
 
 ## Installation
 
@@ -40,8 +40,8 @@ WhatsApp messages use your default channel. To choose another, pass its
 `text` or leave it empty and use `image.caption` for a caption.
 
 Use `sendMessage` for any supported message type, or the `sendText`, `sendImage`,
-and `sendMenu` helpers when you want a type-specific method. Request and response
-types are exported from `ziphjs`.
+`sendDocument`, `sendAudio`, and `sendMenu` helpers when you want a type-specific
+method. Request and response types are exported from `ziphjs`.
 
 Every send needs a nonblank string `idempotencyKey`. The API allows 1–255 UTF-8
 bytes; the client checks that the key is nonblank but leaves length validation to
@@ -75,6 +75,36 @@ content validation.
 Image retries compare the selected source and request values: the URL for URL
 images, or decoded bytes for Base64 images. Raw and data URL forms of identical
 bytes are equivalent. Always reuse the same idempotency key for retries.
+
+## Documents and audio
+
+Send one PDF up to 10 MiB with `document.url`, or MP3/Ogg/Opus audio up to 10 MiB
+with `audio.url`. Both must be direct, public HTTP(S) URLs without credentials or
+redirects. Documents accept an optional `filename` and `caption`; audio accepts
+`voice_note: true` for Ogg/Opus voice notes.
+
+```js
+await client.sendDocument({
+	to: "+23276123456",
+	document: {
+		url: "https://example.com/invoice.pdf",
+		filename: "invoice-42.pdf",
+		caption: "Your invoice",
+	},
+	idempotencyKey: "invoice-42",
+});
+
+await client.sendAudio({
+	to: "+23276123456",
+	audio: { url: "https://example.com/update.ogg", voice_note: true },
+	idempotencyKey: "order-42-voice-note",
+});
+```
+
+Send each document or audio attachment on its own. Do not include `text` (even
+empty), another attachment, `actions`, or `menu`. Audio does not support captions,
+and Ziph does not convert audio formats. Keep file URLs and contents unchanged
+when retrying with the same idempotency key.
 
 ## Actions and menus
 
@@ -182,9 +212,9 @@ of the current time, and one `X-Ziph-Signature` containing `sha256=` followed by
 clock synchronized. Missing, duplicate, malformed, stale, or excessively future
 delivery headers return `false`, as do invalid bodies or blank signing secrets.
 
-`MessageReceivedEvent`, `ReceivedMessage`, and `Selection` are exported for
-incoming WhatsApp text and interactive replies. For example, in JavaScript with
-Hono:
+`MessageReceivedEvent`, `ReceivedMessage`, `Selection`, and `IncomingMedia` are
+exported for incoming WhatsApp text, interactive replies, and attachments. For
+example, in JavaScript with Hono:
 
 ```js
 import { Hono } from "hono";
@@ -230,6 +260,17 @@ webhooks. The webhook envelope still uses `version: 1`.
 Check that `sender_phone` exists before using it as a send recipient. The
 `sender` address and `sender_lid` may be opaque WhatsApp identifiers, not phone
 numbers; `sender_name` is an unverified display name.
+
+Images, audio, voice notes, videos, and documents arrive in `message.media`.
+`message.text` is empty for attachments, and captions are in `media.caption`.
+`media.type` is `image`, `audio`, `video`, or `document`; `voice_note: true`
+marks an audio voice note. Successful files include `media.id` and
+`media.expires_at`. They are limited to 10 MiB and expire one hour after Ziph
+downloads them. Retrieve the file with `GET /v1/media/{id}` and your workspace API
+key before expiry. Failed downloads still include `media` but have `media.error`
+(`size_limit`, `storage_full`, `download_failed`, or `queue_full`) instead of
+`id` and `expires_at`. Treat filenames, MIME types, and file contents as
+untrusted.
 
 These annotations provide static typing, not runtime validation. Verification
 authenticates the raw bytes and delivery timestamp; it does not parse JSON,
